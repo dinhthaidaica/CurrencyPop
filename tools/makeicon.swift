@@ -45,26 +45,16 @@ func render(_ size: CGFloat) -> NSBitmapImageRep {
     return rep
 }
 
-let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-let iconset = root.appendingPathComponent("CurrencyPop.iconset")
-try? FileManager.default.removeItem(at: iconset)
-try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
-
+// ImageIO, not iconutil: iconutil packs 16 and 32 px in a form macOS draws with
+// over-bright corner pixels, a pale rim on a non-Retina display.
+let icns = CGImageDestinationCreateWithURL(URL(fileURLWithPath: "CurrencyPop.icns") as CFURL,
+                                           "com.apple.icns" as CFString, 10, nil)!
 for base in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {
-        let name = scale == 1 ? "icon_\(base)x\(base).png" : "icon_\(base)x\(base)@2x.png"
-        let data = render(CGFloat(base * scale)).representation(using: .png, properties: [:])!
-        try data.write(to: iconset.appendingPathComponent(name))
+        let dpi = 72 * scale
+        CGImageDestinationAddImage(icns, render(CGFloat(base * scale)).cgImage!,
+                                   [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
     }
 }
-
-let iconutil = Process()
-iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-iconutil.arguments = ["-c", "icns", iconset.path,
-                      "-o", root.appendingPathComponent("CurrencyPop.icns").path]
-try iconutil.run()
-iconutil.waitUntilExit()
-try? FileManager.default.removeItem(at: iconset)
-
-print(iconutil.terminationStatus == 0 ? "wrote CurrencyPop.icns" : "iconutil failed")
-exit(iconutil.terminationStatus)
+guard CGImageDestinationFinalize(icns) else { fatalError("could not write CurrencyPop.icns") }
+print("wrote CurrencyPop.icns")
