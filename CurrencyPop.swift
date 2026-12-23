@@ -126,7 +126,7 @@ struct ConverterView: View {
     private var footer: String {
         guard let rates else { return "" }
         let source: String
-        if let vndDate = rates.vndDate, rows.contains(where: { $0.from == "VND" || $0.to == "VND" }) {
+        if let vndDate = rates.vndDate, rows.contains(where: { $0.codes.contains("VND") }) {
             // Kept short; the tooltip names the source.
             source = "ECB \(shortDate(rates.date)) · VND \(shortDate(vndDate))"
         } else {
@@ -135,9 +135,10 @@ struct ConverterView: View {
         return source + (offline ? " · offline" : "")
     }
 
-    /// A new row starts on the last row's pair, the likeliest one to want again.
+    /// A new row starts on the last row's currencies, the likeliest ones to want again.
     private func addRow() {
-        let new = Conversion(from: rows[rows.count - 1].from, to: rows[rows.count - 1].to)
+        let last = rows[rows.count - 1]
+        let new = Conversion(from: last.from, to: last.to, more: last.more)
         rows.append(new)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = new.id }
     }
@@ -295,7 +296,7 @@ struct ConversionRow: View {
 
     @State private var lastAmount: Double?  // last good amount, kept while you retype
     @State private var swapAngle = 0.0
-    @State private var copied = false
+    @State private var copied: String?      // the currency just copied
 
     /// nil while the expression is half-typed.
     private var amount: Double? { evaluate(conversion.input) }
@@ -316,6 +317,13 @@ struct ConversionRow: View {
             amountField
             pickerRow
             resultBlock
+            // Outside resultBlock, whose tap copies the primary amount. Keyed by
+            // offset, so two lines can never share an id. A line matching To is
+            // hidden, not removed: it is back once To moves on.
+            ForEach(Array((conversion.more ?? []).enumerated()), id: \.offset) { i, code in
+                if code != conversion.to { extraLine(i, code) }
+            }
+            addCurrencyButton
         }
         .onChange(of: amount) { _, new in if let new { lastAmount = new } }
         .onAppear { lastAmount = amount }
@@ -410,13 +418,15 @@ struct ConversionRow: View {
         rates.map { $0.rates.keys.sorted() } ?? fallbackCurrencies
     }
 
-    private func picker(_ title: String, _ selection: Binding<String>) -> some View {
+    private func picker(_ title: String, _ selection: Binding<String>,
+                        excluding: [String] = [], named: Bool = true) -> some View {
         // The selection is listed even when the table lacks it, or the picker renders blank.
         let current = selection.wrappedValue
-        let codes = available.contains(current) ? available : (available + [current]).sorted()
+        var codes = available.filter { !excluding.contains($0) }
+        if !codes.contains(current) { codes = (codes + [current]).sorted() }
         return Picker(title, selection: selection) {
             ForEach(codes, id: \.self) { code in
-                Text("\(code)   \(currencyName(code))").tag(code)
+                Text(named ? "\(code)   \(currencyName(code))" : code).tag(code)
             }
         }
         .labelsHidden()
@@ -431,10 +441,10 @@ struct ConversionRow: View {
 
     private var resultBlock: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(copied ? "COPIED" : "CONVERTS TO")
+            Text(copied == conversion.to ? "COPIED" : "CONVERTS TO")
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .kerning(1.2)
-                .foregroundStyle(copied ? accent : Color.secondary)
+                .foregroundStyle(copied == conversion.to ? accent : Color.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(displayed.map { formatAmount($0, conversion.to) } ?? "—")
                     .font(.system(size: 32, weight: .semibold, design: .monospaced))
@@ -458,29 +468,30 @@ struct ConversionRow: View {
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                copyButton
+                copyButton(conversion.to)
+                    // ⌘C stays with the field
+                    .keyboardShortcut(hasShortcuts ? KeyboardShortcut("c", modifiers: [.command, .shift]) : nil)
+                    .help("Copy the converted amount (⇧⌘C)")
             }
             .padding(.top, 2)
         }
         .contentShape(Rectangle())
-        .onTapGesture { copyResult() }
+        .onTapGesture { copy(conversion.to) }
     }
 
-    private var copyButton: some View {
-        Button(action: copyResult) {
+    private func copyButton(_ code: String) -> some View {
+        Button { copy(code) } label: {
             // Text(Image:) rather than Image: the symbol then carries a text
             // baseline, so it lines up with the result instead of the row's bottom.
-            Text(Image(systemName: copied ? "checkmark" : "doc.on.doc"))
+            Text(Image(systemName: copied == code ? "checkmark" : "doc.on.doc"))
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(copied ? accent : Color.secondary)
+                .foregroundStyle(copied == code ? accent : Color.secondary)
                 .padding(5)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(result == nil)
-        // ⌘C stays with the field
-        .keyboardShortcut(hasShortcuts ? KeyboardShortcut("c", modifiers: [.command, .shift]) : nil)
-        .help("Copy the converted amount (⇧⌘C)")
+        .disabled(converted(amount, to: code) == nil)
+        .accessibilityLabel("Copy \(code) amount")
     }
 
     /// The ECB date, the VND date and the offline mark sit once in the panel's bottom bar.
@@ -492,13 +503,65 @@ struct ConversionRow: View {
         return "1 \(conversion.from) = \(formatRate(unit)) \(conversion.to)"
     }
 
-    private func copyResult() {
-        guard let result else { return }   // never the stale, dimmed value
+    private func copy(_ code: String) {
+        guard let value = converted(amount, to: code) else { return }   // never the stale, dimmed value
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(formatAmount(result, conversion.to), forType: .string)
-        withAnimation { copied = true }
+        NSPasteboard.general.setString(formatAmount(value, code), forType: .string)
+        withAnimation { copied = code }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            withAnimation { copied = false }
+            // A newer copy of another currency keeps its own checkmark.
+            if copied == code { withAnimation { copied = nil } }
+        }
+    }
+
+    // MARK: Extra targets
+
+    private func extraLine(_ i: Int, _ code: String) -> some View {
+        // Bounds-checked: SwiftUI can still read a line's binding after it is removed.
+        let selection = Binding(
+            get: { conversion.more.flatMap { $0.indices.contains(i) ? $0[i] : nil } ?? code },
+            set: { if conversion.more?.indices.contains(i) == true { conversion.more?[i] = $0 } })
+        return HStack(spacing: 6) {
+            picker("Also convert to", selection,
+                   excluding: conversion.codes, named: false)   // the picker re-adds its own
+                .fixedSize()
+            Text(converted(lastAmount, to: code).map { formatAmount($0, code) } ?? "—")
+                .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .opacity(converted(amount, to: code) == nil ? 0.35 : 1)
+                .accessibilityValue(converted(amount, to: code) == nil && converted(lastAmount, to: code) != nil
+                                    ? "out of date" : "")
+            Spacer(minLength: 0)
+            copyButton(code)
+            Button {
+                if conversion.more?.indices.contains(i) == true { conversion.more?.remove(at: i) }
+            } label: {
+                Label("Remove \(code)", systemImage: "xmark")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(3)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Remove this currency")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { copy(code) }
+    }
+
+    /// Adds the first currency the row does not show yet; gone when there is none.
+    @ViewBuilder
+    private var addCurrencyButton: some View {
+        if let next = available.first(where: { !conversion.codes.contains($0) }) {
+            Button { conversion.more = (conversion.more ?? []) + [next] } label: {
+                Label("Add currency", systemImage: "plus")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
         }
     }
 }
