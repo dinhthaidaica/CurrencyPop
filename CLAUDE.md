@@ -72,6 +72,8 @@ check needs an Apple-signed binary with a team ID.
   `min(content height, smallest screen visibleFrame height − 140)`. A bare
   ScrollView in a `MenuBarExtra` window collapses to zero height; don't remove
   the frame.
+- The bottom bar shows `v` + `currentVersion` next to **Add conversion**; a long
+  rate footer shrinks, the version does not.
 - One accent color (`accent`, teal, light/dark variants).
 
 ### Amount field: parse, evaluate, display
@@ -129,8 +131,6 @@ Runs on every panel open (`.task`):
    `· offline`; stale rates keep converting.
 
 Footer: `ECB rate 28 Oct`, or `ECB 28 Oct · VND 4 Nov` when any row uses VND.
-The bottom bar also shows `v` + `currentVersion`, next to **Add conversion**; a
-long footer shrinks, the version does not.
 Known ceiling (`ponytail:` comment in code): if currency-api never answers,
 every open refetches both sources.
 
