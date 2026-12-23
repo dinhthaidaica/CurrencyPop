@@ -317,12 +317,7 @@ struct ConversionRow: View {
             amountField
             pickerRow
             resultBlock
-            // Outside resultBlock, whose tap copies the primary amount. Keyed by
-            // offset, so two lines can never share an id. A line matching To is
-            // hidden, not removed: it is back once To moves on.
-            ForEach(Array((conversion.more ?? []).enumerated()), id: \.offset) { i, code in
-                if code != conversion.to { extraLine(i, code) }
-            }
+            extraSection   // outside resultBlock, whose tap copies the primary amount
             addCurrencyButton
         }
         .onChange(of: amount) { _, new in if let new { lastAmount = new } }
@@ -516,6 +511,29 @@ struct ConversionRow: View {
 
     // MARK: Extra targets
 
+    @ViewBuilder
+    private var extraSection: some View {
+        // Keyed by offset, so two lines can never share an id. A line matching To
+        // is hidden, not removed: it is back once To moves on.
+        let lines = Array((conversion.more ?? []).enumerated()).filter { $0.element != conversion.to }
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("ALSO CONVERTS TO")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .kerning(1.2)
+                    .foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    ForEach(lines, id: \.offset) { line in
+                        if line.offset != lines.first?.offset { Divider() }
+                        extraLine(line.offset, line.element)
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.35)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            }
+        }
+    }
+
     private func extraLine(_ i: Int, _ code: String) -> some View {
         // Bounds-checked: SwiftUI can still read a line's binding after it is removed.
         let selection = Binding(
@@ -525,6 +543,7 @@ struct ConversionRow: View {
             picker("Also convert to", selection,
                    excluding: conversion.codes, named: false)   // the picker re-adds its own
                 .fixedSize()
+            Spacer(minLength: 0)   // amounts line up on the right, easy to compare
             Text(converted(lastAmount, to: code).map { formatAmount($0, code) } ?? "—")
                 .font(.system(size: 18, weight: .semibold, design: .monospaced))
                 .foregroundStyle(accent)
@@ -533,7 +552,6 @@ struct ConversionRow: View {
                 .opacity(converted(amount, to: code) == nil ? 0.35 : 1)
                 .accessibilityValue(converted(amount, to: code) == nil && converted(lastAmount, to: code) != nil
                                     ? "out of date" : "")
-            Spacer(minLength: 0)
             copyButton(code)
             Button {
                 if conversion.more?.indices.contains(i) == true { conversion.more?.remove(at: i) }
@@ -548,6 +566,8 @@ struct ConversionRow: View {
             .buttonStyle(.plain)
             .help("Remove this currency")
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture { copy(code) }
     }
@@ -558,8 +578,13 @@ struct ConversionRow: View {
         if let next = available.first(where: { !conversion.codes.contains($0) }) {
             Button { conversion.more = (conversion.more ?? []) + [next] } label: {
                 Label("Add currency", systemImage: "plus")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .overlay(RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(accent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
