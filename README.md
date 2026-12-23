@@ -40,9 +40,10 @@ by hand, which is the whole reason the source stays this small.
   [currency-api](https://github.com/fawazahmed0/exchange-api) (CC0, also
   keyless); the footer shows its own date while a row shows VND,
   and a failed VND fetch keeps the last cached rate.
-- **Rows** stack inside the one panel: each has its own amount, pair and
-  result; `+` (⌘N) adds one below, `×` removes one, and the list is stored
-  as JSON in `UserDefaults`, so the panel reopens exactly as you left it.
+- **Rows** stack inside the one panel: each has its own amount, a pair and
+  any number of further target currencies (**Add currency**), so one amount
+  reads in several at once; `+` (⌘N) adds a row below, `×` removes one, and
+  the list is stored as JSON in `UserDefaults`, so the panel reopens exactly as you left it.
   One hourly rate refresh serves every row, and past the screen's height the
   rows scroll.
 - **Arithmetic** in the amount field is evaluated by `NSExpression`, guarded

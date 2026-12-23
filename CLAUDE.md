@@ -58,12 +58,13 @@ check needs an Apple-signed binary with a team ID.
 
 - `rows: [Conversion]` lives in `@AppStorage("conversions")` as one JSON string
   (via the `Array: RawRepresentable` extension in `Math.swift`). Each
-  `Conversion` is `{id: UUID, input: String, from: String, to: String}`;
-  `input` is kept exactly as typed.
+  `Conversion` is `{id: UUID, input: String, from: String, to: String,
+  more: [String]?}`; `input` is kept exactly as typed, `more` holds the
+  further targets below the pair.
 - Default row is seeded from the v1 single-pair keys `input`/`from`/`to`
   (falling back to `100`, `USD`, `EUR`), so v1 users upgrade onto their pair.
   Those old keys are never written or deleted.
-- `+` / ⌘N adds a row copying the last row's pair and focuses it; `×` removes a
+- `+` / ⌘N adds a row copying the last row's pair and `more`, and focuses it; `×` removes a
   row (hidden when only one is left). Focus moves on a later run-loop turn
   because moving it in the same update breaks.
 - ⌘S (swap) and ⇧⌘C (copy) are attached to exactly one row: the last row whose
@@ -93,8 +94,8 @@ check needs an Apple-signed binary with a team ID.
    division on integers (`100/3` → 33).
 5. Non-finite results (`1/0`) → nil.
 
-`nil` means "half-typed". The row then keeps showing the last good result
-(`displayed`) **dimmed** with VoiceOver value "out of date", and copy is
+`nil` means "half-typed". The row keeps the last good amount (`lastAmount`),
+derives every target's result from it, and shows those **dimmed** with VoiceOver value "out of date", and copy is
 disabled and refuses it. The `= …` hint above the field shows once the input
 contains an operator, `.` or `,` (so the separator reading is visible) and has
 parsed since; while it doesn't parse, the last reading stays, dimmed. So `100+`
@@ -110,7 +111,8 @@ regex and reopen the crash).
   the size of the number. `formatReading` (the hint) allows up to 2 decimals so
   that `1,25 JPY` doesn't read as `1`.
 - The picker lists the keys of the current rate table (the cache, then the
-  fetch). `fallbackCurrencies` is used only when there is no cache yet.
+  fetch), plus its own selection if the table lacks it. `fallbackCurrencies`
+  is used only when there is no cache yet.
 
 ### Rates (`loadRates`, `fetchVND`, `RateSet.addVND`)
 
@@ -124,7 +126,8 @@ Runs on every panel open (`.task`):
    and its own date; on VND failure it keeps the cached VND rate and date.
 4. Any row whose currency vanished from the table resets to USD / EUR (the ECB
    does drop currencies, e.g. BGN). VND vanishes too when currency-api fails
-   and the cache holds no VND rate.
+   and the cache holds no VND rate. A code in `more` is not reset: it stays
+   and shows "—". A code in `more` equal to `to` is kept but not drawn.
 5. Save to `cachedRates`. On ECB failure with a cache on screen, footer shows
    `· offline`; stale rates keep converting.
 
