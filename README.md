@@ -60,6 +60,7 @@ by hand, which is the whole reason the source stays this small.
   USD and øre on DKK at any magnitude, none on VND or JPY, which have no
   minor unit. ECB rates themselves update once per working day — good for
   travel math and invoices, not for trading.
+- **Version**: the bottom of the panel shows the one you are running.
 - **Updates** are checked once a day against this repository's releases
   page. When a newer tag exists the panel shows a line with **Install &
   relaunch**, which downloads the release zip and swaps the app in place,

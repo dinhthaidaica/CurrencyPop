@@ -112,6 +112,10 @@ struct ConverterView: View {
             .buttonStyle(.plain)
             .keyboardShortcut("n", modifiers: .command)
             .help("Add a conversion (⌘N)")
+            Text("v\(currentVersion)")
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .fixedSize()    // a long footer shrinks instead
             Spacer()
             Text(footer)
                 .font(.system(size: 9.5, design: .monospaced))

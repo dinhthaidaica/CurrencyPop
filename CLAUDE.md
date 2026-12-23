@@ -129,6 +129,8 @@ Runs on every panel open (`.task`):
    `· offline`; stale rates keep converting.
 
 Footer: `ECB rate 28 Oct`, or `ECB 28 Oct · VND 4 Nov` when any row uses VND.
+The bottom bar also shows `v` + `currentVersion`, next to **Add conversion**; a
+long footer shrinks, the version does not.
 Known ceiling (`ponytail:` comment in code): if currency-api never answers,
 every open refetches both sources.
 
