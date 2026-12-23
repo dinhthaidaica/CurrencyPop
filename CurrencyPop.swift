@@ -116,6 +116,7 @@ struct ConverterView: View {
                 .font(.system(size: 9.5, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .fixedSize()    // a long footer shrinks instead
+                .accessibilityLabel("Version \(currentVersion)")
             Spacer()
             Text(footer)
                 .font(.system(size: 9.5, design: .monospaced))
