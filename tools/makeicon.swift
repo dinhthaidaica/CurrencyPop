@@ -1,7 +1,7 @@
 // Writes CurrencyPop.icns: a dollar coin with two swap arrows circling it.
 // Run once after changing the mark:  swift tools/makeicon.swift
 // The .icns is committed, so a normal build never needs this.
-// The mark is the SVG export of "Icon / D" in the Figma file "CurrencyPop app icon".
+// The mark is SVG path data exported from Figma.
 
 import SwiftUI
 
@@ -28,7 +28,9 @@ func render(_ size: CGFloat) -> NSBitmapImageRep {
 
     // Apple's grid: an 824 plate on a 1024 canvas with a 185.4 continuous corner.
     // No shadow or edge highlight: both blend into a grey border around the plate.
-    let box = CGRect(x: 0, y: 0, width: size, height: size).insetBy(dx: size * 100 / 1024, dy: size * 100 / 1024)
+    // Whole pixels only, or the straight edges blur into a pale rim at 16 to 128 px.
+    let inset = (size * 100 / 1024).rounded(.down)
+    let box = CGRect(x: 0, y: 0, width: size, height: size).insetBy(dx: inset, dy: inset)
     let plate = RoundedRectangle(cornerRadius: size * 185.4 / 1024, style: .continuous).path(in: box)
     NSGradient(starting: bright, ending: deep)!.draw(in: NSBezierPath(cgPath: plate.cgPath), angle: -90)
 
