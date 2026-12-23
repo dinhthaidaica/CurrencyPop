@@ -293,16 +293,21 @@ struct ConversionRow: View {
     let hasShortcuts: Bool                   // one row at a time, not every row at once
     let remove: (() -> Void)?                // nil for the only row, so it has no ×
 
-    @State private var displayed: Double?   // last good result, kept while you retype
+    @State private var lastAmount: Double?  // last good amount, kept while you retype
     @State private var swapAngle = 0.0
     @State private var copied = false
 
     /// nil while the expression is half-typed.
     private var amount: Double? { evaluate(conversion.input) }
 
-    private var result: Double? {
+    private var result: Double? { converted(amount, to: conversion.to) }
+
+    /// What is on screen: stale while the field is half-typed.
+    private var displayed: Double? { converted(lastAmount, to: conversion.to) }
+
+    private func converted(_ amount: Double?, to code: String) -> Double? {
         guard let amount, let rates else { return nil }
-        return convert(amount, from: conversion.from, to: conversion.to, rates: rates.rates)
+        return convert(amount, from: conversion.from, to: code, rates: rates.rates)
     }
 
     var body: some View {
@@ -312,8 +317,8 @@ struct ConversionRow: View {
             pickerRow
             resultBlock
         }
-        .onChange(of: result) { _, new in if let new { displayed = new } }
-        .onAppear { displayed = result }
+        .onChange(of: amount) { _, new in if let new { lastAmount = new } }
+        .onAppear { lastAmount = amount }
     }
 
     // MARK: Amount
