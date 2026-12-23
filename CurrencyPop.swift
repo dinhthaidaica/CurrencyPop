@@ -406,8 +406,11 @@ struct ConversionRow: View {
     }
 
     private func picker(_ title: String, _ selection: Binding<String>) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(available, id: \.self) { code in
+        // The selection is listed even when the table lacks it, or the picker renders blank.
+        let current = selection.wrappedValue
+        let codes = available.contains(current) ? available : (available + [current]).sorted()
+        return Picker(title, selection: selection) {
+            ForEach(codes, id: \.self) { code in
                 Text("\(code)   \(currencyName(code))").tag(code)
             }
         }
