@@ -151,6 +151,19 @@ check([Conversion](rawValue: stored)?.first?.id.uuidString == "0B5C3E1A-7F4D-4C2
       "a list already on disk still decodes")
 check([Conversion](rawValue: stored)?.first?.to == "VND", "a list already on disk keeps its pair")
 
+// further targets on a row: `more` is on users' disks from now on, so lock its shape
+let storedMore = #"[{"id":"0B5C3E1A-7F4D-4C2B-9E8A-1D2F3A4B5C6D","input":"250","from":"DKK","to":"VND","more":["USD","JPY"]}]"#
+check([Conversion](rawValue: storedMore)?.first?.more == ["USD", "JPY"], "a stored row keeps its further targets, in order")
+check([Conversion](rawValue: stored)?.count == 1 && [Conversion](rawValue: stored)?.first?.more == nil,
+      "a row stored by 2.1, without `more`, still decodes")
+let multi = [Conversion(from: "DKK", to: "VND", more: ["USD", "JPY"]), Conversion(more: []), Conversion()]
+check([Conversion](rawValue: multi.rawValue) == multi, "further targets, none left and never added survive the round trip")
+check(![Conversion()].rawValue.contains("more"), "a row with no further targets is stored as 2.1 stored it")
+check(convert(5, from: "EUR", to: "BGN", rates: ["EUR": 1.0]) == nil, "a target missing from the table has no value")
+
+check(Conversion(from: "DKK", to: "VND", more: ["USD"]).codes == ["DKK", "VND", "USD"] && Conversion().codes == ["USD", "EUR"],
+      "a row's currencies are its pair, then its further targets")
+
 // version comparison for the update notice
 check(isNewer("v1.2", than: "1.1"), "a newer minor")
 check(isNewer("v1.10", than: "1.9"), "ten is newer than nine, where a string compare disagrees")
