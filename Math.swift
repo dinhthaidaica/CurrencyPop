@@ -26,6 +26,8 @@ public struct Conversion: Codable, Equatable, Identifiable {
     var input = "100"
     var from = "USD"
     var to = "EUR"
+    var more: [String]?     // further targets; Optional so rows stored by 2.1 still decode
+    var codes: [String] { [from, to] + (more ?? []) }   // every currency the row shows
 }
 
 /// Lets @AppStorage keep the whole row list as one JSON string.
