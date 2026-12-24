@@ -96,11 +96,14 @@ check needs an Apple-signed binary with a team ID.
 
 1. Strip whitespace.
 2. Each run of non-operator characters goes through `normalizeNumber`, which
-   resolves `.` and `,`: both present → the last is the decimal; one mark
-   repeated → grouping; one mark once after 1–3 digits (not a leading `0`) and
-   before exactly 3 digits (`1.250`) → the **locale's** grouping separator
-   decides; anything else → decimal. Malformed grouping is returned unchanged
-   so the regex rejects it.
+   resolves `.`, `,` and apostrophes: `’` or `'` → always grouping, and a `.`
+   or `,` beside it is the decimal; both `.` and `,` → the last is the decimal;
+   one mark repeated → grouping; one mark once after 1–3 digits (not a leading
+   `0`) and before exactly 3 digits (`1.250`) → the **locale's** grouping
+   separator decides; anything else → decimal. Groups are threes; `12,34,567`
+   also reads where the locale groups that way (`secondaryGroupingSize` 2, its
+   own separator only). Malformed grouping stays malformed, so the regex
+   rejects it.
 3. Regex gate `^[0-9]+(\.[0-9]+)?([-+*/][0-9]+(\.[0-9]+)?)*$`. **This regex is
    the crash guard**: `NSExpression` raises an Objective-C exception on bad
    syntax that Swift cannot catch, and a field mid-typing is malformed most of
@@ -112,7 +115,8 @@ check needs an Apple-signed binary with a team ID.
 `nil` means "half-typed". The row keeps the last good amount (`lastAmount`),
 derives every target's result from it, and shows those **dimmed** with VoiceOver value "out of date", and copy is
 disabled and refuses it. The `= …` hint above the field shows once the input
-contains an operator, `.` or `,` (so the separator reading is visible) and has
+contains an operator, `.` or `,` (so the separator reading is visible; an
+apostrophe has only one reading and doesn't trigger it) and has
 parsed since; while it doesn't parse, the last reading stays, dimmed. So `100+`
 shows no hint until `100+5`.
 
