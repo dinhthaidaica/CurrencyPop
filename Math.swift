@@ -43,6 +43,15 @@ extension Array: @retroactive RawRepresentable where Element == Conversion {
     }
 }
 
+extension Array where Element == Conversion {
+    /// A row by id, never by position: a removed row's text field reads and
+    /// writes once more as it ends editing, and by position that traps.
+    subscript(keeping row: Conversion) -> Conversion {
+        get { first { $0.id == row.id } ?? row }
+        set { if let i = firstIndex(where: { $0.id == row.id }) { self[i] = newValue } }
+    }
+}
+
 /// Shown until the first fetch answers; after that the live rate table decides,
 /// because the ECB does drop currencies (BGN left when Bulgaria joined the euro).
 let fallbackCurrencies = ["AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP",
