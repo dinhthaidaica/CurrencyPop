@@ -274,7 +274,7 @@
     <div class="spec">
       <div>
         <h3>Size</h3>
-        <p>340 pt wide; grows with each row, then scrolls past the screen. Wide enough for two full currency names, small enough to feel like a menu rather than a window.</p>
+        <p>340 pt wide, 545 pt with the recent column open; grows with each row, then scrolls past the screen. Wide enough for two full currency names, small enough to feel like a menu rather than a window.</p>
       </div>
       <div>
         <h3>Type</h3>
@@ -372,6 +372,11 @@ struct Rates: Codable {
         </div>
       </li>
     </ol>
+  </section>
+
+  <section>
+    <h2>Recent conversions</h2>
+    <p>The last five conversions sit in a collapsible column on the right, with the result at the time. Saved on copy, and on panel close or quit for rows you changed, never per keystroke. The column scrolls inside the rows' height, so copying never moves the layout. Clicking one adds a new row.</p>
   </section>
 
   <section>
