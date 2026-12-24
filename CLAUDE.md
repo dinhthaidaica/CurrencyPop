@@ -69,13 +69,26 @@ check needs an Apple-signed binary with a team ID.
   because moving it in the same update breaks.
 - ⌘S (swap) and ⇧⌘C (copy) are attached to exactly one row: the last row whose
   amount field had focus (`lastFocused`), else the first.
-- The row stack is a `ScrollView` with an explicit **height**
-  `min(content height, smallest screen visibleFrame height − 140)`. A bare
-  ScrollView in a `MenuBarExtra` window collapses to zero height; don't remove
-  the frame.
+- The row stack is a `ScrollView`. The `HStack` around it and the recent
+  column has an explicit **height**: `max(min(content height, cap),
+  showHistory ? min(240, cap) : 0)`, with cap = smallest screen
+  visibleFrame height − 140. A bare ScrollView in a `MenuBarExtra` window
+  collapses to zero height; don't remove the frame.
 - The bottom bar shows `v` + `currentVersion` next to **Add conversion**; a long
   rate footer shrinks, the version does not.
 - One accent color (`accent`, teal, light/dark variants).
+
+### Recent conversions
+
+- `Past` and `remember` live in `Math.swift`. The same input and drawn
+  currencies replace the older entry.
+- Saved on copy (that row), on panel close and on app termination (only rows
+  the user edited since the last
+  close or quit). Half-typed rows and rows with no
+  rates are skipped.
+- Shown in a 180 pt column beside the rows (`showHistory`). The column
+  scrolls inside the rows' height, so a copy never resizes the panel.
+- A click appends a row with a new id; nothing on screen is overwritten.
 
 ### Amount field: parse, evaluate, display
 
@@ -177,6 +190,8 @@ All in `UserDefaults`, domain `dev.local.currencypop`.
 | Key | Type | Written by | Meaning |
 | --- | --- | --- | --- |
 | `conversions` | JSON string | row edits, `loadRates`' USD/EUR reset | `[Conversion]`. Empty or corrupt decodes to nil, so the default row is used. |
+| `showHistory` | Bool, default true | the sidebar button | Whether the recent column is open. |
+| `history` | JSON data | copy, panel close, app quit | `[Past]`: a `Conversion` plus its result strings, newest first, five at most. Corrupt decodes to empty. Never written per keystroke. |
 | `cachedRates` | JSON string | `loadRates` | `RateSet` incl. `fetchedAt`, `vndDate`. |
 | `lastUpdateCheck` | Double (epoch s) | `checkForUpdate` | Throttle for the GitHub call. |
 | `latestTag`, `latestURL` | String | `checkForUpdate` | Last seen release. |
@@ -222,7 +237,7 @@ Network traffic is exactly: frankfurter.dev, currency-api, api.github.com
 - `init?(rawValue:)` returns nil for `[]` so the panel never opens empty.
 - A stale result is dimmed and never copied.
 - Precision follows the currency, never the magnitude.
-- The ScrollView keeps its explicit height.
+- The `HStack` holding the row ScrollView keeps its explicit height.
 - Installer fails closed: any doubt → throw before `replaceItemAt`. Read the
   new Info.plist with `NSDictionary(contentsOf:)`, not `Bundle(url:)` (cached by path).
 - Minimum macOS 14 (`MenuBarExtra` needs 13, two-parameter `onChange` needs 14);

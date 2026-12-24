@@ -47,6 +47,10 @@ by hand, which is the whole reason the source stays this small.
   the list is stored as JSON in `UserDefaults`, so the panel reopens exactly as you left it.
   One hourly rate refresh serves every row, and past the screen's height the
   rows scroll.
+- **Recent** lists the last five conversions in a column on the right, with
+  the result at the time. The sidebar button hides it. One is kept when you
+  copy a result, or when the panel closes after you changed a row; clicking
+  one adds it back as a new row.
 - **Arithmetic** in the amount field is evaluated by `NSExpression`, guarded
   by a regex that only admits a complete flat expression. That guard is not
   cosmetic: `NSExpression` raises an Objective-C exception on malformed
