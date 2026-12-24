@@ -46,6 +46,11 @@ struct ConverterView: View {
     @AppStorage("lastUpdateCheck") private var lastUpdateCheck = 0.0
     @AppStorage("latestTag") private var latestTag = ""
     @AppStorage("latestURL") private var latestURL = ""
+    @AppStorage("history") private var history = Data()
+    @AppStorage("showHistory") private var showHistory = true
+    // Rows the user changed since the last close. Cleared there, so an old edit
+    // is not saved again, and moved to the top, on every later close.
+    @State private var edited: Set<UUID> = []
     @State private var installing = false
     @State private var failedTag = ""
 
@@ -58,47 +63,60 @@ struct ConverterView: View {
     @State private var rowsHeight: CGFloat = 0
 
     var body: some View {
+        // Past the smallest screen's height the rows scroll; the margin keeps the
+        // bottom bar and the update notice on screen. Smallest, because
+        // NSScreen.main follows the key window, which may be on another display.
+        let cap = (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 140
+        // The history column scrolls inside this height, so a new entry never
+        // moves anything. The minimum fits about four entries beside one row.
+        let height = max(min(rowsHeight, cap), showHistory ? min(240, cap) : 0)
         VStack(alignment: .leading, spacing: 10) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        // Not $rows, which binds by position: see rows[keeping:].
-                        ForEach(rows) { row in
-                            // One view per id, so scrollTo lands on the row, not its divider.
-                            VStack(alignment: .leading, spacing: 10) {
-                                if row.id != rows[0].id { Divider() }
-                                ConversionRow(
-                                    conversion: Binding(get: { rows[keeping: row] },
-                                                        set: { rows[keeping: row] = $0 }),
-                                    rates: rates, focused: $focused,
-                                    hasShortcuts: row.id == (rows.first { $0.id == lastFocused }?.id ?? rows[0].id),
-                                    remove: rows.count > 1 ? { [id = row.id] in removeRow(id) } : nil)
+            HStack(alignment: .top, spacing: 12) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            // Not $rows, which binds by position: see rows[keeping:].
+                            ForEach(rows) { row in
+                                // One view per id, so scrollTo lands on the row, not its divider.
+                                VStack(alignment: .leading, spacing: 10) {
+                                    if row.id != rows[0].id { Divider() }
+                                    ConversionRow(
+                                        conversion: tracked(row), rates: rates, focused: $focused,
+                                        hasShortcuts: row.id == (rows.first { $0.id == lastFocused }?.id ?? rows[0].id),
+                                        remove: rows.count > 1 ? { [id = row.id] in removeRow(id) } : nil,
+                                        copiedRow: { save(rows[keeping: row]) })
+                                }
                             }
                         }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
+                    .frame(width: 312)
+                    .onChange(of: rows.count) { old, new in
+                        if new > old, let id = rows.last?.id { proxy.scrollTo(id, anchor: .bottom) }
+                    }
                 }
-                // A fixed height, not just a cap: the menu bar panel sizes itself from
-                // the smallest height its content accepts, and a bare ScrollView
-                // accepts zero, which hid every row. Past the smallest screen's height
-                // the rows scroll; the margin keeps the bottom bar and the update
-                // notice on screen. Smallest, because NSScreen.main follows the key
-                // window, which may be on another display.
-                .frame(height: min(rowsHeight, (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 140))
-                .onChange(of: rows.count) { old, new in
-                    if new > old, let id = rows.last?.id { proxy.scrollTo(id, anchor: .bottom) }
+                if showHistory {
+                    Divider()
+                    ScrollView { recentList }.frame(width: 180)
                 }
             }
+            // A fixed height, not just a cap: the menu bar panel sizes itself from
+            // the smallest height its content accepts, and a bare ScrollView
+            // accepts zero, which hid every row.
+            .frame(height: height)
             bottomBar
             if let update { updateNotice(update).padding(.top, 4) }
         }
         .padding(14)
-        .frame(width: 340)
+        .frame(width: showHistory ? 545 : 340)   // 340, plus divider and column
         .tint(accent)
         .onChange(of: focused) { _, new in if let new { lastFocused = new } }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = rows[0].id }
         }
+        .onDisappear(perform: saveEdited)
+        // Quitting does not fire onDisappear, so this covers ⌘Q, logout and relaunch.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveEdited() }
         .task { await loadRates() }
         .task { await checkForUpdate() }    // its own task, so a slow rate fetch does not hold it up
     }
@@ -121,11 +139,19 @@ struct ConverterView: View {
                 .fixedSize()    // a long footer shrinks instead
                 .accessibilityLabel("Version \(currentVersion)")
             Spacer()
+            Button { showHistory.toggle() } label: {
+                Label(showHistory ? "Hide recent" : "Show recent", systemImage: "sidebar.right")
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(showHistory ? accent : Color.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(showHistory ? "Hide recent conversions" : "Show recent conversions")
             Text(footer)
                 .font(.system(size: 9.5, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
                 .help("ECB rates via frankfurter.dev; VND from fawazahmed0's currency-api")
         }
     }
@@ -146,7 +172,10 @@ struct ConverterView: View {
     /// A new row starts on the last row's currencies, the likeliest ones to want again.
     private func addRow() {
         let last = rows[rows.count - 1]
-        let new = Conversion(from: last.from, to: last.to, more: last.more)
+        append(Conversion(from: last.from, to: last.to, more: last.more))
+    }
+
+    private func append(_ new: Conversion) {
         rows.append(new)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = new.id }
     }
@@ -158,6 +187,81 @@ struct ConverterView: View {
         guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
         rows.remove(at: i)
         if focused == id { DispatchQueue.main.async { focused = rows[min(i, rows.count - 1)].id } }
+    }
+
+    // MARK: History
+
+    /// Marks a row as the user's own edit. The app's changes (the USD/EUR reset)
+    /// write to `rows` directly and so are not counted.
+    private func tracked(_ row: Conversion) -> Binding<Conversion> {
+        Binding(get: { rows[keeping: row] }, set: {
+            if $0 != rows[keeping: row] { edited.insert($0.id) }
+            rows[keeping: row] = $0
+        })
+    }
+
+    private func save(_ row: Conversion) {
+        if let past = Past(row, rates: rates?.rates) { store(remember(past, in: decodeHistory(history))) }
+    }
+
+    private func saveEdited() {
+        store(remember(rows, edited: edited, rates: rates?.rates, in: decodeHistory(history)))
+        edited = []
+    }
+
+    private func store(_ list: [Past]) {
+        if let data = try? JSONEncoder().encode(list) { history = data }
+    }
+
+    private var recentList: some View {
+        let entries = Array(decodeHistory(history).enumerated())
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("RECENT")
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .kerning(1.2)
+                .foregroundStyle(.secondary)
+            if entries.isEmpty {
+                Text("Nothing yet. Copy a result to keep it.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(entries, id: \.offset) { entry in
+                        if entry.offset > 0 { Divider() }
+                        recentEntry(entry.element)
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.35)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Always a new row, with its own id: nothing on screen is overwritten.
+    private func recentEntry(_ past: Past) -> some View {
+        let old = past.conversion
+        let amount = "\(old.input) \(old.from)"
+        return Button {
+            append(Conversion(input: old.input, from: old.from, to: old.to, more: old.more))
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(amount)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)   // keeps the currency code
+                Text(past.results.joined(separator: "\n"))   // one per line, the column is narrow
+                    .foregroundStyle(accent)
+            }
+            .font(.system(size: 11, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add again: \(amount) to \(past.results.joined(separator: ", "))")
+        .help("Add this conversion again")
     }
 
     // MARK: Updates
@@ -301,6 +405,7 @@ struct ConversionRow: View {
     var focused: FocusState<UUID?>.Binding
     let hasShortcuts: Bool                   // one row at a time, not every row at once
     let remove: (() -> Void)?                // nil for the only row, so it has no ×
+    let copiedRow: () -> Void                // an amount of this row went to the clipboard
 
     @State private var lastAmount: Double?  // last good amount, kept while you retype
     @State private var swapAngle = 0.0
@@ -489,6 +594,7 @@ struct ConversionRow: View {
             Text(Image(systemName: copied == code ? "checkmark" : "doc.on.doc"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(copied == code ? accent : Color.secondary)
+                .frame(width: 16, height: 16)   // the two symbols differ in size; the line must not move
                 .padding(5)
                 .contentShape(Rectangle())
         }
@@ -499,10 +605,10 @@ struct ConversionRow: View {
 
     /// The ECB date, the VND date and the offline mark sit once in the panel's bottom bar.
     private var footnote: String {
-        guard let rates, let unit = convert(1, from: conversion.from, to: conversion.to,
-                                            rates: rates.rates) else {
-            return "fetching rates…"
-        }
+        guard let rates else { return "fetching rates…" }
+        // A recent entry can bring back a currency the table has since lost.
+        guard let unit = convert(1, from: conversion.from, to: conversion.to,
+                                 rates: rates.rates) else { return "no rate" }
         return "1 \(conversion.from) = \(formatRate(unit)) \(conversion.to)"
     }
 
@@ -510,6 +616,7 @@ struct ConversionRow: View {
         guard let value = converted(amount, to: code) else { return }   // never the stale, dimmed value
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(formatAmount(value, code), forType: .string)
+        copiedRow()
         withAnimation { copied = code }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             // A newer copy of another currency keeps its own checkmark.
