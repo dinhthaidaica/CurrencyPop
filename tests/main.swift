@@ -214,6 +214,10 @@ check(inputs(remember(past("3"), in: six)) == ["3", "6", "5", "4", "2"], "a repe
 check(remember(past("1", more: []), in: [past("1")]).count == 1 && remember(past("1"), in: [past("1", more: [])]).count == 1,
       "no `more` and an empty `more` are the same conversion")
 check(remember(past("1", more: ["DKK"]), in: [past("1")]).count == 2, "a further target makes it a different conversion")
+let reordered = remember(past("1", more: ["SEK", "DKK"]), in: [past("1", more: ["DKK", "SEK"])])
+check(reordered.map(\.conversion.more) == [["SEK", "DKK"]], "the same currencies in another order are one entry, the newer one")
+let swapped = Past(conversion: Conversion(input: "1", from: "USD", to: "DKK", more: ["EUR"]), results: [])
+check(remember(swapped, in: [past("1", more: ["DKK"])]) == [swapped], "nor does it matter which target comes first")
 check(remember(past("1", more: ["EUR"]), in: [past("1")]).count == 1,
       "a `more` code equal to `to` is not drawn, so it makes no difference")
 for other in [Conversion(input: "1", from: "DKK", to: "EUR"), Conversion(input: "1", from: "USD", to: "DKK")] {

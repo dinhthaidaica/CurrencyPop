@@ -28,7 +28,7 @@ public struct Conversion: Codable, Equatable, Identifiable {
     var to = "EUR"
     var more: [String]?     // further targets; Optional so rows stored by 2.1 still decode
     var codes: [String] { [from, to] + (more ?? []) }   // every currency the row shows
-    var drawnMore: [String] { (more ?? []).filter { $0 != to } }
+    var targets: [String] { [to] + (more ?? []).filter { $0 != to } }   // as drawn
 }
 
 extension Array where Element == Conversion {
@@ -66,8 +66,7 @@ extension Past {
     /// nil for a row not worth keeping: half-typed, or no target with a rate.
     init?(_ row: Conversion, rates: [String: Double]?) {
         guard let rates, let amount = evaluate(row.input) else { return nil }
-        let targets = [row.to] + row.drawnMore   // as drawn
-        let results = targets.compactMap { code in
+        let results = row.targets.compactMap { code in
             convert(amount, from: row.from, to: code, rates: rates).map { "\(formatAmount($0, code)) \(code)" }
         }
         guard !results.isEmpty else { return nil }
@@ -75,13 +74,14 @@ extension Past {
     }
 }
 
-/// Newest first, five at most; the same input and currencies replace the older entry.
+/// Newest first, five at most; the same input and currencies replace the older
+/// entry, whatever order the targets are in.
 func remember(_ past: Past, in history: [Past]) -> [Past] {
     let new = past.conversion
     let others = history.filter {
         let old = $0.conversion
-        return (old.input, old.from, old.to) != (new.input, new.from, new.to)
-            || old.drawnMore != new.drawnMore
+        return (old.input, old.from) != (new.input, new.from)
+            || Set(old.targets) != Set(new.targets)
     }
     return Array(([past] + others).prefix(5))
 }
