@@ -40,8 +40,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleExecutable</key><string>CurrencyPop</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleIconFile</key><string>CurrencyPop</string>
-	<key>CFBundleShortVersionString</key><string>2.2</string>
-	<key>CFBundleVersion</key><string>6</string>
+	<key>CFBundleShortVersionString</key><string>2.3</string>
+	<key>CFBundleVersion</key><string>7</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<!-- No Dock icon, no app switcher entry: menu bar only. -->
