@@ -1,8 +1,8 @@
 # CurrencyPop
 
 A macOS menu bar popover that converts an amount — or a bit of arithmetic —
-between currencies. Click the ⇄ icon, type `1250+300*2`, read the number,
-click away. Need a second pair? Add a row. No window, no Dock icon, no
+between currencies. Click the circled `$` icon, type `1250+300*2`, read the
+number, click away. Need a second pair? Add a row. No window, no Dock icon, no
 sign-in, no dependencies.
 
 ## Install
@@ -12,7 +12,8 @@ Download `CurrencyPop.zip` from the
 unzip it and drag `CurrencyPop.app` to `/Applications`. Releases are signed
 and notarised, so it opens with a double-click.
 
-It has no Dock icon and no window. Look for the ⇄ in your menu bar.
+It has no Dock icon and no window. Look for the circled `$` in your
+menu bar.
 
 To have it start with your Mac: System Settings → General → Login Items →
 **+** → CurrencyPop.

@@ -26,7 +26,7 @@ let accent = Color(nsColor: NSColor(name: nil) { appearance in
 @main
 struct CurrencyPopApp: App {
     var body: some Scene {
-        MenuBarExtra("CurrencyPop", systemImage: "arrow.left.arrow.right") {
+        MenuBarExtra("CurrencyPop", systemImage: "dollarsign.arrow.circlepath") {
             ConverterView()
         }
         .menuBarExtraStyle(.window)
