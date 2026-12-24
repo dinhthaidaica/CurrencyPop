@@ -164,6 +164,56 @@ check(convert(5, from: "EUR", to: "BGN", rates: ["EUR": 1.0]) == nil, "a target 
 check(Conversion(from: "DKK", to: "VND", more: ["USD"]).codes == ["DKK", "VND", "USD"] && Conversion().codes == ["USD", "EUR"],
       "a row's currencies are its pair, then its further targets")
 
+// history: the last five conversions
+let table = ["EUR": 1.0, "USD": 2.0, "DKK": 8.0]
+func past(_ input: String, more: [String]? = nil) -> Past {
+    Past(conversion: Conversion(input: input, from: "USD", to: "EUR", more: more), results: [])
+}
+func inputs(_ list: [Past]) -> [String] { list.map(\.conversion.input) }
+
+let six = (1...6).reduce([Past]()) { remember(past("\($1)"), in: $0) }
+check(inputs(six) == ["6", "5", "4", "3", "2"], "history keeps five, newest first")
+check(inputs(remember(past("3"), in: six)) == ["3", "6", "5", "4", "2"], "a repeated conversion moves to the top")
+check(remember(past("1", more: []), in: [past("1")]).count == 1 && remember(past("1"), in: [past("1", more: [])]).count == 1,
+      "no `more` and an empty `more` are the same conversion")
+check(remember(past("1", more: ["DKK"]), in: [past("1")]).count == 2, "a further target makes it a different conversion")
+check(remember(past("1", more: ["EUR"]), in: [past("1")]).count == 1,
+      "a `more` code equal to `to` is not drawn, so it makes no difference")
+for other in [Conversion(input: "1", from: "DKK", to: "EUR"), Conversion(input: "1", from: "USD", to: "DKK")] {
+    check(remember(Past(conversion: other, results: []), in: [past("1")]).count == 2, "another pair is another entry")
+}
+
+let typed = Conversion(input: "100", from: "USD", to: "EUR", more: ["EUR", "DKK"])
+let saved = Past(typed, rates: table)
+check(saved?.conversion == typed, "the row is kept as typed")
+check(saved?.results.map { $0.filter(\.isNumber) } == ["5000", "40000"]
+      && saved?.results.map { String($0.suffix(3)) } == ["EUR", "DKK"],
+      "results are To first, and a further target equal to To is omitted")
+let gap = Past(Conversion(input: "100", from: "USD", to: "BGN", more: ["DKK"]), rates: table)
+check(gap?.results.map { String($0.suffix(3)) } == ["DKK"], "a target without a rate is omitted")
+check(Past(Conversion(to: "BGN"), rates: table) == nil, "no target with a rate is not saved")
+check(Past(Conversion(input: "100+"), rates: table) == nil, "a half-typed row is not saved")
+check(Past(Conversion(), rates: nil) == nil, "without rates nothing is saved")
+
+let top = Conversion(input: "1"), untouched = Conversion(input: "2"), bottom = Conversion(input: "3")
+let panel = [top, untouched, bottom]
+check(remember(panel, edited: [], rates: table, in: []).isEmpty, "an unedited row is not saved")
+check(inputs(remember(panel, edited: [top.id, bottom.id], rates: table, in: [])) == ["3", "1"],
+      "only edited rows are saved, the lowest newest")
+let kept = past("9")
+check(remember(panel, edited: [top.id], rates: nil, in: [kept]) == [kept],
+      "closing without rates leaves the history alone")
+check(remember([Conversion(input: "7+")], edited: [top.id], rates: table, in: [kept]) == [kept],
+      "an edit of a removed row changes nothing")
+
+check(decodeHistory(Data()).isEmpty, "no stored history is an empty list")
+check(decodeHistory(Data("nonsense".utf8)).isEmpty, "corrupt history is an empty list")
+// the exact shape on users' disks, so a format change shows up here
+let storedPast = Data(#"[{"conversion":{"id":"0B5C3E1A-7F4D-4C2B-9E8A-1D2F3A4B5C6D","input":"100","from":"USD","to":"EUR"},"results":["92.00 EUR"]}]"#.utf8)
+let disk = decodeHistory(storedPast)
+check(disk.first?.conversion.input == "100" && disk.first?.conversion.more == nil && disk.first?.results == ["92.00 EUR"],
+      "a stored history still decodes, its results untouched")
+
 // version comparison for the update notice
 check(isNewer("v1.2", than: "1.1"), "a newer minor")
 check(isNewer("v1.10", than: "1.9"), "ten is newer than nine, where a string compare disagrees")
