@@ -278,5 +278,18 @@ check(await installs(copy, from: twinZip) && signatureMatches(candidate: copy, r
       "a renamed copy updates from CurrencyPop.app and keeps its name")
 try? FileManager.default.removeItem(at: sandbox)
 
+// A removed row's text field still reads and writes it while it ends editing.
+var live = [Conversion(input: "1"), Conversion(input: "2")]
+let gone = live.remove(at: 1)
+check(live[keeping: gone].input == "2", "a removed row still reads its last value")
+var late = gone
+late.input = "3"
+live[keeping: gone] = late
+check(live.count == 1 && live[0].input == "1", "writing a removed row changes nothing")
+var changed = live[0]
+changed.input = "4"
+live[keeping: live[0]] = changed
+check(live[0].input == "4", "writing a row that is still there changes it")
+
 print(failures == 0 ? "\nall checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

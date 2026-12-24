@@ -62,12 +62,15 @@ struct ConverterView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach($rows) { $row in
+                        // Not $rows, which binds by position: see rows[keeping:].
+                        ForEach(rows) { row in
                             // One view per id, so scrollTo lands on the row, not its divider.
                             VStack(alignment: .leading, spacing: 10) {
                                 if row.id != rows[0].id { Divider() }
                                 ConversionRow(
-                                    conversion: $row, rates: rates, focused: $focused,
+                                    conversion: Binding(get: { rows[keeping: row] },
+                                                        set: { rows[keeping: row] = $0 }),
+                                    rates: rates, focused: $focused,
                                     hasShortcuts: row.id == (rows.first { $0.id == lastFocused }?.id ?? rows[0].id),
                                     remove: rows.count > 1 ? { [id = row.id] in removeRow(id) } : nil)
                             }
@@ -149,7 +152,7 @@ struct ConverterView: View {
 
     /// Focus moves only if it was on the removed row: to the row that takes its
     /// place, or the one above when it was the last. A turn later, because
-    /// moving it in the same update re-renders the removed row past the end.
+    /// moving it in the same update breaks.
     private func removeRow(_ id: UUID) {
         guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
         rows.remove(at: i)
