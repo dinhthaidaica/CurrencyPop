@@ -28,6 +28,16 @@ public struct Conversion: Codable, Equatable, Identifiable {
     var to = "EUR"
     var more: [String]?     // further targets; Optional so rows stored by 2.1 still decode
     var codes: [String] { [from, to] + (more ?? []) }   // every currency the row shows
+    var drawnMore: [String] { (more ?? []).filter { $0 != to } }
+}
+
+extension Array where Element == Conversion {
+    /// A row by id, never by position: a removed row's text field reads and
+    /// writes once more as it ends editing, and by position that traps.
+    subscript(keeping row: Conversion) -> Conversion {
+        get { first { $0.id == row.id } ?? row }
+        set { if let i = firstIndex(where: { $0.id == row.id }) { self[i] = newValue } }
+    }
 }
 
 /// Lets @AppStorage keep the whole row list as one JSON string.
@@ -45,13 +55,47 @@ extension Array: @retroactive RawRepresentable where Element == Conversion {
     }
 }
 
-extension Array where Element == Conversion {
-    /// A row by id, never by position: a removed row's text field reads and
-    /// writes once more as it ends editing, and by position that traps.
-    subscript(keeping row: Conversion) -> Conversion {
-        get { first { $0.id == row.id } ?? row }
-        set { if let i = firstIndex(where: { $0.id == row.id }) { self[i] = newValue } }
+/// A conversion as it stood when saved, results formatted then, so a later rate
+/// does not rewrite it. On users' disks: new fields must be Optional.
+struct Past: Codable, Equatable {
+    let conversion: Conversion
+    let results: [String]       // "92.00 EUR", To first, then the further targets
+}
+
+extension Past {
+    /// nil for a row not worth keeping: half-typed, or no target with a rate.
+    init?(_ row: Conversion, rates: [String: Double]?) {
+        guard let rates, let amount = evaluate(row.input) else { return nil }
+        let targets = [row.to] + row.drawnMore   // as drawn
+        let results = targets.compactMap { code in
+            convert(amount, from: row.from, to: code, rates: rates).map { "\(formatAmount($0, code)) \(code)" }
+        }
+        guard !results.isEmpty else { return nil }
+        self.init(conversion: row, results: results)
     }
+}
+
+/// Newest first, five at most; the same input and currencies replace the older entry.
+func remember(_ past: Past, in history: [Past]) -> [Past] {
+    let new = past.conversion
+    let others = history.filter {
+        let old = $0.conversion
+        return (old.input, old.from, old.to) != (new.input, new.from, new.to)
+            || old.drawnMore != new.drawnMore
+    }
+    return Array(([past] + others).prefix(5))
+}
+
+/// Saves the rows the user edited, in panel order, so the lowest ends up newest.
+func remember(_ rows: [Conversion], edited: Set<UUID>, rates: [String: Double]?, in history: [Past]) -> [Past] {
+    rows.filter { edited.contains($0.id) }
+        .compactMap { Past($0, rates: rates) }
+        .reduce(history) { remember($1, in: $0) }
+}
+
+/// Empty for no data and for corrupt data alike.
+func decodeHistory(_ data: Data) -> [Past] {
+    (try? JSONDecoder().decode([Past].self, from: data)) ?? []
 }
 
 /// Shown until the first fetch answers; after that the live rate table decides,
