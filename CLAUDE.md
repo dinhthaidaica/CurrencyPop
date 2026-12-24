@@ -81,7 +81,7 @@ check needs an Apple-signed binary with a team ID.
 ### Recent conversions
 
 - `Past` and `remember` live in `Math.swift`. The same input and drawn
-  currencies replace the older entry.
+  currencies replace the older entry, whatever order the targets are in.
 - Saved on copy (that row), on panel close and on app termination (only rows
   the user edited since the last
   close or quit). Half-typed rows and rows with no
