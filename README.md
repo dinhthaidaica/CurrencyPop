@@ -59,7 +59,9 @@ by hand, which is the whole reason the source stays this small.
   out: the last of two marks is the decimal (`1.234,56` and `1,234.56`), a
   repeated mark is grouping, and a single mark after one to three digits
   and before exactly three (`1.250`) follows the Mac's locale, while
-  `0.125` is always a decimal. Whenever the field holds a separator,
+  `0.125` is always a decimal. An apostrophe (`1’234.50`) is always
+  grouping, and Indian grouping (`12,34,567`) reads where the Mac's locale
+  writes it. Whenever the field holds a `.` or `,`,
   the `= …` line above it shows how the number was read.
 - **Precision** follows the currency, not the size of the number: cents on
   USD and øre on DKK at any magnitude, none on VND or JPY, which have no

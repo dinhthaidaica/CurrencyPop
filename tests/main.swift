@@ -50,6 +50,7 @@ check(normalizeNumber("1,250", locale: american) == "1250", "1,250 is grouping w
 check(near(evaluate("1.250,5+10"), 1260.5), "separators inside an expression")
 check(evaluate("12,5*2+1,234.5") == 1259.5, "mixed styles across numbers")
 check(evaluate("1,2.3,4") == nil, "a decimal mark twice is rejected")
+check(evaluate("1,234.567.8") == nil && evaluate("1.234,567,8") == nil, "a decimal mark twice is rejected after valid groups too")
 check(evaluate("12,") == nil, "a trailing mark is half-typed")
 check(evaluate(",5") == nil, "a leading decimal mark is rejected as before")
 check(normalizeNumber(".500", locale: danish) == ".500", "a leading mark is never grouping")
@@ -65,6 +66,42 @@ check(evaluate("1234.567.890") == nil, "a first group longer than three is malfo
 check(evaluate("10.000.000") == 10_000_000, "a two-digit first group is still grouping")
 // main rejected this for the comma; reading the comma must not let the digits through
 check(evaluate("1,٢٣٤") == nil, "non-ASCII digits after a mark are rejected too")
+
+// Swiss and Indian grouping: a copied result has to paste back in
+let indian = Locale(identifier: "en_IN")
+for id in ["de_CH", "en_CH", "lmo_IT", "en_IN"] {
+    let locale = Locale(identifier: id)
+    let f = NumberFormatter()   // set up as formatAmount does
+    f.locale = locale
+    f.numberStyle = .decimal
+    f.minimumFractionDigits = 2
+    f.maximumFractionDigits = 2
+    let copied = f.string(from: 1_234_567.5) ?? ""
+    check(Double(normalizeNumber(copied, locale: locale)) == 1_234_567.5, "\(id) reads back its own \(copied)")
+}
+check(evaluate("1’234’567.50") == 1_234_567.5, "a curly apostrophe is grouping")
+check(evaluate("1'234'567.50") == 1_234_567.5, "a straight apostrophe is grouping")
+check(evaluate("1'234") == 1234, "one apostrophe is grouping, never the decimal")
+check(evaluate("1'234.5") == 1234.5, "one apostrophe with a decimal point")
+check(evaluate("1’234,5") == 1234.5, "one apostrophe with a decimal comma")
+check(normalizeNumber("1'234.567", locale: danish) == "1234.567", "a point after an apostrophe is decimal, even where . groups")
+check(normalizeNumber("1'234,567", locale: american) == "1234.567", "a comma after an apostrophe is decimal, even where , groups")
+check(evaluate("1'234.5*2+1’000") == 3469, "apostrophes inside an expression")
+for typed in ["1'2'3", "1.2'345", "1,2'345", "1.234'567", "1'234.567'890", "1'234.5'678", "1'", "'500", "1''234", "0'123", "1234'567"] {
+    check(evaluate(typed) == nil, "\(typed) is malformed")
+    check(evaluate(typed.replacing("'", with: "’")) == nil, "\(typed) is malformed with curly apostrophes")
+}
+check(normalizeNumber("12,34,567", locale: indian) == "1234567", "lakh grouping")
+check(normalizeNumber("1,23,45,678.50", locale: indian) == "12345678.50", "crore grouping with a decimal")
+check(normalizeNumber("1,234,567", locale: indian) == "1234567", "Western grouping still reads on an Indian Mac")
+check(normalizeNumber("12,34,567", locale: american) == "12,34,567", "lakh grouping is malformed where groups are threes")
+for typed in ["123,45,678", "1,2,345", "12,34,56", "0,12,345"] {
+    check(normalizeNumber(typed, locale: indian) == typed, "\(typed) is malformed on an Indian Mac too")
+}
+for typed in ["1,234,56,789", "12.34.567", "12'34'567"] {
+    check(normalizeNumber(typed, locale: indian) == typed, "mixed or foreign two-digit groups are rejected: \(typed)")
+}
+check(evaluate("1'234.567,89") == nil && evaluate("1'234.567.890") == nil, "an apostrophe leaves . and , only the decimal role")
 
 // convert
 check(near(convert(100, from: "USD", to: "EUR", rates: ["USD": 1.08, "EUR": 1.0]), 92.5926),
