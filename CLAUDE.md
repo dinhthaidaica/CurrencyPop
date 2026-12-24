@@ -7,8 +7,8 @@ file, then the README, then `docs/plan.html`.
 
 ## What it is
 
-A macOS menu bar app (⇄ icon, no Dock icon, no window) that converts an amount
-or a flat arithmetic expression (`1250+300*2`) between currencies. The panel is
+A macOS menu bar app (circled `$` icon, no Dock icon, no window) that converts an
+amount or a flat arithmetic expression (`1250+300*2`) between currencies. The panel is
 a stack of independent conversion rows. Rates come from the ECB via
 frankfurter.dev, plus VND from currency-api. The app checks GitHub once a day
 for a newer release and can install it in place.
@@ -24,7 +24,7 @@ for a newer release and can install it in place.
 
 ```sh
 ./build.sh        # compile both arches with swiftc, lipo, assemble CurrencyPop.app, ad-hoc sign
-./build.sh run    # build, kill any running copy, open the app (look for ⇄ in the menu bar)
+./build.sh run    # build, kill any running copy, open the app (look for the circled $ in the menu bar)
 ./build.sh test   # compile Math.swift + tests/main.swift into .build/selftest and run it
 ./release.sh vX.Y # owner only (see Releasing): test, build, sign, notarise, staple, gh release create
 swift tools/makeicon.swift   # from the repo root: rewrites ./CurrencyPop.icns (only when the mark changes)
@@ -232,8 +232,8 @@ Network traffic is exactly: frankfurter.dev, currency-api, api.github.com
 2. Put logic in `Math.swift`, add `check(...)` lines to `tests/main.swift`
    (comparisons on formatted strings use `.filter(\.isNumber)` so they pass in
    any locale), then run `./build.sh test && ./build.sh`.
-3. For UI changes, `./build.sh run` and click ⇄. An ad-hoc dev build never shows
-   **Install & relaunch** (no team ID); test the installer through the tests.
+3. For UI changes, `./build.sh run` and click the circled `$`. An ad-hoc dev build never
+   shows **Install & relaunch** (no team ID); test the installer through the tests.
    A dev build shares the `dev.local.currencypop` defaults with any installed
    release, so it edits your real rows, and `./build.sh run` (`pkill -x
    CurrencyPop`) also quits the installed copy.

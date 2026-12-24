@@ -56,5 +56,5 @@ echo "built $APP"
 if [ "${1:-}" = "run" ]; then
   pkill -x CurrencyPop 2>/dev/null || true
   open "$APP"
-  echo "running — look for ⇄ in the menu bar"
+  echo "running — look for the circled $ in the menu bar"
 fi
